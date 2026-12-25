@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { validLedger } from '../src/ledger.js';
-import { localApi, STORAGE_KEY } from '../src/local-api.js';
+import { ADMIN_KEY, localApi, STORAGE_KEY } from '../src/local-api.js';
 
 // Node 22 lacks Web Locks. The app uses one exclusive lock for every write.
 if (!navigator.locks) {
@@ -34,14 +34,15 @@ beforeEach(() => {
 
 const api = (path, body) => localApi(path, body, 'en');
 const snapshot = () => localStorage.getItem(STORAGE_KEY);
-const admin = () => api('/admin/login', { username: 'admin', password: 'admin' });
+const credentials = { username: 'admin', password: 'unique-parent-pass' };
+const admin = async () => api((await api('/bootstrap')).needsAdminSetup ? '/admin/setup' : '/admin/login', credentials);
 const password = 'a test password';
 const addProfile = (firstName) => api('/admin/profiles', { firstName });
 const activate = (profileId) => api('/activate', { profileId, password });
 const credit = (profileId, amount) => api('/admin/credit', { profileId, amount });
 
 test('roles, profile activation, password checks and tab sessions', async () => {
-  assert.deepEqual(await api('/bootstrap'), { profiles: [], session: null });
+  assert.deepEqual(await api('/bootstrap'), { profiles: [], session: null, needsAdminSetup: true });
   await assert.rejects(api('/admin'), { status: 401 });
   await assert.rejects(api('/admin/login', { username: 'admin', password: 'wrong' }), { status: 401 });
   await admin();
@@ -173,4 +174,36 @@ test('a JSON backup must reconcile balances, transfer pairs and redeemed keys', 
   unredeemed.codes[0].usedById = null;
   unredeemed.codes[0].usedAt = null;
   assert.equal(validLedger(unredeemed), false);
+});
+
+test('first admin setup is exclusive and preserves existing records', async () => {
+  await admin();
+  const { id } = await addProfile('Ana');
+  await credit(id, 450);
+  const records = snapshot();
+  localStorage.removeItem(ADMIN_KEY);
+  sessionStorage.setItem('buckme:session:v1', 'admin');
+  assert.equal((await api('/bootstrap')).session, null);
+  await assert.rejects(api('/admin'), { status: 401 });
+  await assert.rejects(api('/admin/setup', { ...credentials, password: '  ' }), { status: 400 });
+  const attempts = await Promise.allSettled([api('/admin/setup', credentials),
+    api('/admin/setup', { ...credentials, password: 'other' })]);
+  assert.equal(attempts[0].status, 'fulfilled');
+  assert.equal(attempts[1].reason.status, 409);
+  assert.equal((await api('/bootstrap')).needsAdminSetup, false);
+  assert.equal((await api('/bootstrap')).session.role, 'admin');
+  assert.ok(!localStorage.getItem(ADMIN_KEY).includes(credentials.password));
+  await api('/logout', {});
+  await assert.rejects(api('/admin/login', { username: 'admin', password: 'admin' }), { status: 401 });
+  await assert.rejects(api('/admin'), { status: 401 });
+  await api('/admin/login', credentials);
+  assert.equal((await api('/admin')).profiles[0].balance, 450);
+  assert.equal(snapshot(), records);
+});
+
+test('a failed admin setup leaves no active admin session', async () => {
+  localStorage.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
+  await assert.rejects(api('/admin/setup', credentials), { status: 507 });
+  assert.equal((await api('/bootstrap')).needsAdminSetup, true);
+  await assert.rejects(api('/admin'), { status: 401 });
 });

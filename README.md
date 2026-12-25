@@ -11,7 +11,7 @@ French is the default. Choose **EN** in the header for English or **FR** to swit
 ## Use the browser version
 
 1. Open [BuckMe on GitHub Pages](https://speccy88.github.io/buckme/) in a current browser with site storage enabled.
-2. Select **Configurer les profils** (**Set up profiles**). Enter `admin` for both the username and password.
+2. Select **Configurer les profils** (**Set up profiles**). The username is `admin`. Choose and confirm your admin password on first sign-in. If you already have profiles, select **Connexion admin** (**Admin sign in**) to set the password without changing their balances.
 3. Select **Ajouter un profil** (**Add profile**) for each family member. Use **Créditer** (**Add funds**) for a direct credit or **Nouvelle clé** (**New key**) for a one-time deposit.
 4. Sign out and choose a profile in the same browser. Set a unique password at first sign-in. Use **Déposer** (**Deposit**) to redeem a key or **Envoyer** (**Send money**) to transfer funds to another profile.
 
@@ -19,9 +19,9 @@ French is the default. Choose **EN** in the header for English or **FR** to swit
 
 The JavaScript app saves the family records in `localStorage` under `buckme:local:v1`. Sign-in state uses `sessionStorage` per tab. The app makes no account API calls. Other devices, browsers, browser profiles and Docker installations have independent records. A key works only in the records where it was issued.
 
-**Back up before clearing site data or switching browsers.** In the admin view, choose **Sauvegardes** (**Backups**) → **Download backup**. To move the records, open the same menu in the destination browser and choose **Restore backup**. Select the JSON file, check the filename, then confirm **Replace data**. Restoring replaces the entire local record, including balances, passwords and the used status of deposit keys. Keep using one copy to avoid divergent balances. Private browsing may discard records when the window closes.
+**Back up before clearing site data or switching browsers.** In the admin view, choose **Sauvegardes** (**Backups**) → **Download backup**. To move the records, open the same menu in the destination browser and choose **Restore backup**. Select the JSON file, check the filename, then confirm **Replace data**. Restoring replaces the entire local record, including balances, family member passwords and the used status of deposit keys. Keep using one copy to avoid divergent balances. Private browsing may discard records when the window closes.
 
-The admin credentials are public. Anyone with access to the browser can inspect or change local records. Other sites under the same origin (`https://speccy88.github.io`) share its storage. Use nicknames and passwords unique to BuckMe. Keep backups private because they include account details, deposit keys and salted password hashes. The browser records and backups are unencrypted. Use this version for informal allowance tracking.
+The first person to complete admin setup sets the password for this browser profile. Its salted hash stays separate from family backups, so restoring a backup keeps the destination browser’s admin password. Anyone with access to the browser can inspect or change local records. Other sites under the same origin (`https://speccy88.github.io`) share its storage. Use nicknames and passwords unique to BuckMe. Keep backups private because they include account details, deposit keys and salted password hashes. The browser records and backups are unencrypted. Use this version for informal allowance tracking.
 
 ### Build and update the static site
 

@@ -9,7 +9,7 @@ import Account from './Account.jsx';
 import Admin from './Admin.jsx';
 import { api, localMode, profileLabel } from './api.js';
 import { LocalData } from './LocalData.jsx';
-import { STORAGE_KEY } from './local-api.js';
+import { ADMIN_KEY, STORAGE_KEY } from './local-api.js';
 import { getLocale, LocaleContext, saveLocale, useLocale } from './i18n.js';
 import { Avatar, Brand, Button, Empty, FormError, Modal, Panel } from './ui.jsx';
 
@@ -32,13 +32,15 @@ function PasswordInput({ name = 'password', label, autoComplete = 'current-passw
   );
 }
 
-function SignInDialog({ target, onClose, onSignIn, firstRun }) {
+function SignInDialog({ target, onClose, onSignIn, needsAdminSetup }) {
   const { t } = useLocale();
   const administrator = target === 'admin';
-  const setup = !administrator && !target.activated;
+  const setup = administrator ? localMode && needsAdminSetup : !target.activated;
   const signIn = t('Se connecter', 'Sign in');
   const setupPassword = t('Choisir un mot de passe', 'Set your password');
-  const title = administrator ? t('Connexion admin', 'Admin sign in') : setup ? setupPassword : signIn;
+  const title = administrator
+    ? setup ? t('Créer le mot de passe admin', 'Set admin password') : t('Connexion admin', 'Admin sign in')
+    : setup ? setupPassword : signIn;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -60,7 +62,7 @@ function SignInDialog({ target, onClose, onSignIn, firstRun }) {
     setError('');
     try {
       const { session } = administrator
-        ? await api('/admin/login', { username, password })
+        ? await api(setup ? '/admin/setup' : '/admin/login', { username, password })
         : await api(setup ? '/activate' : '/login', { profileId: target.id, password });
       onSignIn(session);
     } catch (failure) {
@@ -76,15 +78,11 @@ function SignInDialog({ target, onClose, onSignIn, firstRun }) {
         <p className="selected-profile"><Avatar name={target.name} /><strong>{target.name}</strong></p>
       )}
       <form className="stack-form" onSubmit={submit} noValidate>
-        {localMode && administrator && firstRun && (
-          <p className="modal-copy">{t('Saisissez ', 'Enter ')}<strong>admin</strong>
-            {t(' dans les deux champs pour configurer les profils ou restaurer une sauvegarde.', ' in both fields to set up profiles or restore a backup.')}</p>
-        )}
         {localMode && setup && <p className="modal-copy">{t('Choisissez un mot de passe réservé à BuckMe.', 'Choose a password you only use for BuckMe.')}</p>}
         {administrator ? (
           <label className="field">
             <span>{t('Nom d’utilisateur', 'Username')}</span>
-            <input name="username" required autoComplete="username" autoCapitalize="none" spellCheck={false} />
+            <input name="username" defaultValue={localMode ? 'admin' : undefined} readOnly={localMode} required autoComplete="username" autoCapitalize="none" spellCheck={false} />
           </label>
         ) : <input type="hidden" name="username" value={target.name} autoComplete="username" />}
         <PasswordInput autoComplete={setup ? 'new-password' : 'current-password'} />
@@ -195,6 +193,11 @@ function App() {
     refreshSession();
     if (!localMode) return;
     function changed(event) {
+      if (event.key === ADMIN_KEY) {
+        setTarget(null);
+        refreshSession();
+        return;
+      }
       if (event.key !== STORAGE_KEY && event.key !== null) return;
       // Don't leave a form targeting the old family open after a restore.
       const ledgerId = raw => {
@@ -246,7 +249,7 @@ function App() {
           refreshSession();
         }} />}
       </main>
-      {target && <SignInDialog target={target} firstRun={data?.profiles.length === 0}
+      {target && <SignInDialog target={target} needsAdminSetup={data?.needsAdminSetup}
         onClose={() => { setTarget(null); refreshSession(); }} onSignIn={signIn} />}
     </>
   );

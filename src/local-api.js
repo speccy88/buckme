@@ -2,8 +2,11 @@ import { errorMessage, RequestError } from '../server/errors.mjs';
 import { validLedger } from './ledger.js';
 
 export const STORAGE_KEY = 'buckme:local:v1';
+// Keep this browser's admin password independent of imported family records.
+export const ADMIN_KEY = 'buckme:admin:v1';
 const sessionKey = 'buckme:session:v1';
 const messages = {
+  configured: ['Le mot de passe admin existe déjà. Connectez-vous.', 'An admin password already exists. Please sign in.'],
   blocked: ['Autorisez le stockage dans ce navigateur pour utiliser BuckMe.', 'Allow browser storage to use BuckMe.'],
   full: ['Le stockage du navigateur est plein. Libérez de l’espace, puis réessayez.', 'Browser storage is full. Free up space and try again.'],
   invalid: ['Impossible de lire les données locales de BuckMe. Elles sont conservées sans modification.', 'BuckMe could not read the local data. It has been left unchanged.'],
@@ -62,9 +65,19 @@ function findProfile(ledger, value) {
   return profile;
 }
 
+function adminHash() {
+  return storage(() => localStorage.getItem(ADMIN_KEY));
+}
+
+function adminSession(hash) {
+  // Bind this tab to the current setup and invalidate legacy 'admin' sessions.
+  return 'admin:' + hash.slice(0, 32);
+}
+
 function readSession(ledger) {
   const saved = storage(() => sessionStorage.getItem(sessionKey));
-  if (saved === 'admin') return { role: 'admin' };
+  const hash = adminHash();
+  if (hash && saved === adminSession(hash)) return { role: 'admin' };
   if (!saved) return null;
   const profile = ledger.profiles.find((p) => saved === `${ledger.ledgerId}:${p.id}`);
   return profile?.passwordHash ? { role: 'user', ...publicProfile(profile) } : null;
@@ -140,9 +153,26 @@ async function dispatch(route, params, body) {
     saveSession(null);
     return { session: null };
   }
-  if (route === 'POST /admin/login') {
-    if (body.username !== 'admin' || body.password !== 'admin') throw new RequestError(401, 'adminCredentials');
-    saveSession('admin');
+  if (route === 'POST /admin/setup' || route === 'POST /admin/login') {
+    const stored = adminHash();
+    if (body.username !== 'admin') throw new RequestError(401, 'adminCredentials');
+    if (route === 'POST /admin/setup') {
+      if (stored !== null) throw new RequestError(409, 'configured');
+      const hash = await hashPassword(body.password);
+      const previous = storage(() => sessionStorage.getItem(sessionKey));
+      saveSession(adminSession(hash));
+      try {
+        storage(() => localStorage.setItem(ADMIN_KEY, hash));
+      } catch (error) {
+        saveSession(previous);
+        throw error;
+      }
+    } else {
+      if (!stored || await hashPassword(body.password, stored) !== stored) {
+        throw new RequestError(401, 'adminCredentials');
+      }
+      saveSession(adminSession(stored));
+    }
     return { session: { role: 'admin' } };
   }
 
@@ -159,7 +189,7 @@ async function dispatch(route, params, body) {
 
   switch (route) {
     case 'GET /bootstrap':
-      return { session, profiles: sortedProfiles(ledger).map(profileStatus) };
+      return { session, needsAdminSetup: adminHash() === null, profiles: sortedProfiles(ledger).map(profileStatus) };
     case 'POST /activate':
     case 'POST /login': {
       const profile = findProfile(ledger, body.profileId);
