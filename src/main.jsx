@@ -7,7 +7,9 @@ import '@fontsource-variable/manrope/wght.css';
 import './styles.css';
 import Account from './Account.jsx';
 import Admin from './Admin.jsx';
-import { api, profileLabel } from './api.js';
+import { api, localMode, profileLabel } from './api.js';
+import { LocalData } from './LocalData.jsx';
+import { STORAGE_KEY } from './local-api.js';
 import { getLocale, LocaleContext, saveLocale, useLocale } from './i18n.js';
 import { Avatar, Brand, Button, Empty, FormError, Modal, Panel } from './ui.jsx';
 
@@ -30,7 +32,7 @@ function PasswordInput({ name = 'password', label, autoComplete = 'current-passw
   );
 }
 
-function SignInDialog({ target, onClose, onSignIn }) {
+function SignInDialog({ target, onClose, onSignIn, firstRun }) {
   const { t } = useLocale();
   const administrator = target === 'admin';
   const setup = !administrator && !target.activated;
@@ -74,6 +76,11 @@ function SignInDialog({ target, onClose, onSignIn }) {
         <p className="selected-profile"><Avatar name={target.name} /><strong>{target.name}</strong></p>
       )}
       <form className="stack-form" onSubmit={submit} noValidate>
+        {localMode && administrator && firstRun && (
+          <p className="modal-copy">{t('Saisissez ', 'Enter ')}<strong>admin</strong>
+            {t(' dans les deux champs pour configurer les profils ou restaurer une sauvegarde.', ' in both fields to set up profiles or restore a backup.')}</p>
+        )}
+        {localMode && setup && <p className="modal-copy">{t('Choisissez un mot de passe réservé à BuckMe.', 'Choose a password you only use for BuckMe.')}</p>}
         {administrator ? (
           <label className="field">
             <span>{t('Nom d’utilisateur', 'Username')}</span>
@@ -97,12 +104,21 @@ function SignInDialog({ target, onClose, onSignIn }) {
 
 function Welcome({ profiles, onChoose }) {
   const { t } = useLocale();
+  const firstRun = localMode && !profiles.length;
   return (
     <div className="welcome-grid">
-      <div className="welcome-art" aria-hidden="true"><img src="/buckme-lockup.svg" className="welcome-logo" alt="" /></div>
+      <div className="welcome-art" aria-hidden="true"><img src={import.meta.env.BASE_URL + 'buckme-lockup.svg'} className="welcome-logo" alt="" /></div>
       <Panel className="welcome-panel" aria-labelledby="welcome-title">
         <h1 id="welcome-title">{t('Bienvenue sur BuckMe', 'Welcome to BuckMe')}</h1>
-        <h2>{t('Choisissez votre profil', 'Choose your profile')}</h2>
+        {firstRun ? (
+          <div className="local-start">
+            <p>{t('Créez un profil par enfant pour suivre son argent de poche, les dépôts et les virements.',
+              'Create a profile for each child to track allowance balances, deposits and transfers.')}</p>
+            <Button onClick={() => onChoose('admin')}>
+              {t('Configurer les profils', 'Set up profiles')} <ArrowRight size={20} aria-hidden="true" />
+            </Button>
+          </div>
+        ) : <h2>{t('Choisissez votre profil', 'Choose your profile')}</h2>}
         {profiles.length ? (
           <ul className="profile-picker">
             {profiles.map((profile) => (
@@ -118,7 +134,7 @@ function Welcome({ profiles, onChoose }) {
               </li>
             ))}
           </ul>
-        ) : <Empty icon={UsersRound} title={t('Aucun profil', 'No profiles yet')}
+        ) : !firstRun && <Empty icon={UsersRound} title={t('Aucun profil', 'No profiles yet')}
           description={t('Demandez à votre administrateur de créer votre profil.', 'Ask your administrator to create your profile.')} />}
       </Panel>
     </div>
@@ -162,6 +178,7 @@ function App() {
   const [target, setTarget] = useState(null);
   const [error, setError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
+  const [generation, setGeneration] = useState(0);
   const session = data?.session;
 
   const refreshSession = useCallback(async () => {
@@ -174,7 +191,24 @@ function App() {
     }
   }, []);
 
-  useEffect(() => { refreshSession(); }, [refreshSession]);
+  useEffect(() => {
+    refreshSession();
+    if (!localMode) return;
+    function changed(event) {
+      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      // Don't leave a form targeting the old family open after a restore.
+      const ledgerId = raw => {
+        try { return JSON.parse(raw)?.ledgerId; } catch { return null; }
+      };
+      if (!event.newValue || (event.oldValue && ledgerId(event.oldValue) !== ledgerId(event.newValue))) {
+        setTarget(null);
+        setGeneration(value => value + 1);
+      }
+      refreshSession();
+    }
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, [refreshSession]);
 
   function signIn(nextSession) {
     setData((current) => ({ ...current, session: nextSession }));
@@ -206,9 +240,14 @@ function App() {
         ))}
         {data && !session && <Welcome profiles={data.profiles} onChoose={setTarget} />}
         {session?.role === 'user' && <Account key={session.id} onUnauthorized={refreshSession} />}
-        {session?.role === 'admin' && <Admin onUnauthorized={refreshSession} />}
+        {session?.role === 'admin' && <Admin key={generation} onUnauthorized={refreshSession} />}
+        {localMode && data && <LocalData admin={session?.role === 'admin'} onRestore={() => {
+          setGeneration(value => value + 1);
+          refreshSession();
+        }} />}
       </main>
-      {target && <SignInDialog target={target} onClose={() => { setTarget(null); refreshSession(); }} onSignIn={signIn} />}
+      {target && <SignInDialog target={target} firstRun={data?.profiles.length === 0}
+        onClose={() => { setTarget(null); refreshSession(); }} onSignIn={signIn} />}
     </>
   );
 }

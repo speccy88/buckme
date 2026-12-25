@@ -8,6 +8,9 @@
   },
   "scripts": {
     "build": "vite build",
+    "build:pages": "vite build --mode pages --base ./ --outDir dist-pages",
+    "preview:pages": "vite preview --outDir dist-pages",
+    "test": "node --test",
     "start": "node server/index.mjs"
   },
   "dependencies": {

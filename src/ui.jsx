@@ -5,7 +5,7 @@ import { useLocale } from './i18n.js';
 export function Brand() {
   return (
     <div className="brand" aria-label="BuckMe">
-      <img src="/buckme.svg" width="46" height="46" alt="" />
+      <img src={import.meta.env.BASE_URL + 'buckme.svg'} width="46" height="46" alt="" />
       <span aria-hidden="true">buckme</span>
     </div>
   );

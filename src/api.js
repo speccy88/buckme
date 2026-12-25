@@ -1,4 +1,24 @@
 import { getLocale } from './i18n.js';
+import { localApi, STORAGE_KEY } from './local-api.js';
+
+export const localMode = import.meta.env.MODE === 'pages';
+
+export function watchUpdates(refresh) {
+  window.addEventListener('focus', refresh);
+  function changed(event) {
+    if (event.key === STORAGE_KEY || event.key === null) refresh();
+  }
+  let timer;
+  if (localMode) window.addEventListener('storage', changed);
+  else timer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') refresh();
+  }, 15000);
+  return () => {
+    window.removeEventListener('focus', refresh);
+    if (localMode) window.removeEventListener('storage', changed);
+    else window.clearInterval(timer);
+  };
+}
 
 const dollars = {
   fr: new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'CAD' }),
@@ -11,6 +31,8 @@ const shortDate = {
 };
 
 export async function api(path, body) {
+  if (localMode) return localApi(path, body, getLocale());
+
   const french = getLocale() === 'fr';
   const headers = { 'Accept-Language': getLocale() };
   let response;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Download, List, Sparkles, Wallet } from 'lucide-react';
-import { amountFrom, api, dateLabel, money, profileLabel } from './api.js';
+import { amountFrom, api, dateLabel, money, profileLabel, watchUpdates } from './api.js';
 import { useLocale } from './i18n.js';
 import { Button, Empty, FormError, Modal, MoneyInput, Pager, Panel } from './ui.jsx';
 
@@ -188,14 +188,10 @@ export default function Account({ onUnauthorized }) {
     }
 
     load();
-    window.addEventListener('focus', load);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') load();
-    }, 15000);
+    const stop = watchUpdates(load);
     return () => {
       active = false;
-      window.removeEventListener('focus', load);
-      window.clearInterval(timer);
+      stop();
     };
   }, [page, revision, onUnauthorized]);
 

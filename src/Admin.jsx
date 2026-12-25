@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, CircleDollarSign, Copy, KeyRound, Plus, UserRoundPlus, UsersRound } from 'lucide-react';
-import { amountFrom, api, money, profileLabel } from './api.js';
+import { amountFrom, api, money, profileLabel, watchUpdates } from './api.js';
 import { useLocale } from './i18n.js';
 import { Avatar, Button, Empty, FormError, Modal, MoneyInput, Pager } from './ui.jsx';
 import './admin.css';
@@ -214,14 +214,10 @@ export default function Admin({ onUnauthorized }) {
 
   useEffect(() => {
     refresh();
-    window.addEventListener('focus', refresh);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refresh();
-    }, 15000);
+    const stop = watchUpdates(refresh);
     return () => {
       requestNumber.current += 1;
-      window.removeEventListener('focus', refresh);
-      window.clearInterval(timer);
+      stop();
     };
   }, [refresh]);
 
